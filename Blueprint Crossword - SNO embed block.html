@@ -1,0 +1,437 @@
+<!-- ============================================================
+     BLUEPRINT CROSSWORD  —  single-file HTML5 canvas game (classic grid)
+     Paste this whole block into a SNO "Custom HTML" block, or host it
+     (GitHub Pages / itch.io) and pull it in with an <iframe>.
+
+     TO ENTER A NEW PUZZLE, edit the three things inside "EDIT YOUR PUZZLE HERE":
+       GRID    — the solution, one string per row. Use # for a black square.
+       CIRCLES — same shape as GRID; put O where a square should be circled, . elsewhere.
+                 (Delete the CIRCLES rows or leave them all dots if there are no circles.)
+       CLUES   — numbered clues. Numbers are worked out automatically from the grid,
+                 exactly like a printed crossword, so copy them from your layout.
+     ============================================================ -->
+<div id="bp-xword">
+<style>
+  #bp-xword{--bp-blue:#1b4fa8;--bp-navy:#0f2d63;--bp-light:#dbe6fa;--bp-gold:#f6c343;--bp-ink:#111;
+    max-width:100%;width:100%;box-sizing:border-box;font-family:Georgia,"Times New Roman",serif;color:var(--bp-ink);margin:0 auto;padding:12px 0}
+  #bp-xword *{box-sizing:border-box}
+  #bp-xword .bp-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;
+    border-top:4px solid #111;border-bottom:1px solid #111;padding:10px 2px;margin-bottom:12px}
+  #bp-xword .bp-title{font-size:1.5rem;font-weight:700;margin:0;color:#111}
+  #bp-xword .bp-title small{display:block;font-size:.78rem;font-weight:400;letter-spacing:2px;text-transform:uppercase;color:var(--bp-blue)}
+  #bp-xword .bp-timer{font-family:"Courier New",monospace;font-size:1.1rem}
+  #bp-xword .bp-layout{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+  #bp-xword .bp-board{flex:1 1 320px;min-width:0;position:relative}
+  #bp-xword canvas{display:block;width:100%;height:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
+  #bp-xword .bp-ghost{position:absolute;opacity:0;width:1px;height:1px;left:0;top:0;border:0;padding:0;font-size:16px}
+  #bp-xword .bp-active{margin-top:10px;background:var(--bp-light);border-left:4px solid var(--bp-blue);padding:8px 10px;font-size:.95rem;min-height:2.6em;line-height:1.3}
+  #bp-xword .bp-active b{color:var(--bp-navy);margin-right:6px}
+  #bp-xword .bp-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  #bp-xword button{font:inherit;font-size:.85rem;padding:7px 12px;border:1px solid #111;background:#fff;color:#111;border-radius:3px;cursor:pointer}
+  #bp-xword button:hover{background:#f0f0f0}
+  #bp-xword button.bp-primary{background:#111;color:#fff}
+  #bp-xword button.bp-primary:hover{background:#333}
+  #bp-xword .bp-clues{flex:1 1 260px;display:flex;gap:18px;flex-wrap:wrap;font-size:.9rem}
+  #bp-xword .bp-clues section{flex:1 1 200px;min-width:0}
+  #bp-xword .bp-clues h3{margin:0 0 6px;font-size:1rem;font-family:Arial,Helvetica,sans-serif;border-bottom:2px solid #111;padding-bottom:3px}
+  #bp-xword .bp-clues ol{list-style:none;margin:0;padding:0;max-height:460px;overflow:auto}
+  #bp-xword .bp-clues li{padding:4px 6px;border-radius:3px;cursor:pointer;display:flex;gap:7px;line-height:1.3}
+  #bp-xword .bp-clues li:hover{background:#f0f0f0}
+  #bp-xword .bp-clues li.bp-on{background:var(--bp-blue);color:#fff}
+  #bp-xword .bp-clues li.bp-done{color:#8a8a8a;text-decoration:line-through}
+  #bp-xword .bp-clues li.bp-on.bp-done{color:#dbe6fa}
+  #bp-xword .bp-clues li span:first-child{font-weight:700;min-width:1.7em;text-align:right}
+  #bp-xword .bp-msg{margin-top:12px;padding:12px 14px;border-radius:4px;background:var(--bp-gold);color:#111;font-weight:700;display:none;text-align:center}
+  #bp-xword .bp-msg.bp-show{display:block}
+  #bp-xword .bp-foot{margin-top:14px;font-size:.78rem;color:#666;text-align:center}
+  @media (max-width:600px){#bp-xword .bp-clues ol{max-height:220px}#bp-xword .bp-title{font-size:1.25rem}}
+</style>
+
+<div class="bp-head">
+  <h2 class="bp-title"><small>Acalanes Blueprint</small><span id="bp-name">Crossword</span></h2>
+  <div class="bp-timer" id="bp-timer">0:00</div>
+</div>
+
+<div class="bp-layout">
+  <div class="bp-board">
+    <canvas id="bp-canvas" aria-label="Crossword grid" role="application"></canvas>
+    <input class="bp-ghost" id="bp-ghost" type="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" aria-hidden="true" tabindex="-1">
+    <div class="bp-active" id="bp-active"></div>
+    <div class="bp-tools">
+      <button type="button" class="bp-primary" data-act="check">Check</button>
+      <button type="button" data-act="letter">Reveal letter</button>
+      <button type="button" data-act="word">Reveal word</button>
+      <button type="button" data-act="all">Reveal all</button>
+      <button type="button" data-act="clear">Clear</button>
+    </div>
+    <div class="bp-msg" id="bp-msg"></div>
+  </div>
+  <div class="bp-clues">
+    <section><h3>Across</h3><ol id="bp-across"></ol></section>
+    <section><h3>Down</h3><ol id="bp-down"></ol></section>
+  </div>
+</div>
+<div class="bp-foot">Type letters · arrows move · Backspace erases · Space or Tab switches direction · Enter jumps to the next clue</div>
+
+<script>
+(function () {
+  /* ======================= EDIT YOUR PUZZLE HERE ======================= */
+  var PUZZLE_ID = 'blueprint-issue4-2026';   // change for each new puzzle (resets readers' saved progress)
+  var TITLE = 'Crossword — Issue 4';
+  var NOTE  = 'The circled squares spell out a holiday scene.';   // optional line shown under the clue bar; '' for none
+
+  var GRID = [
+    "HAS##BARK#MOA",
+    "ERT#VENUE#ABS",
+    "ATE#CANDY#TSK",
+    "REWARDED#CUE#",
+    "TREE#SAILORS#",
+    "HYDRA#LEONES#",
+    "###ANT#ROC###",
+    "#ESTEEM#SORES",
+    "#SNOWMAN#CANE",
+    "#CAR#PRACTICE",
+    "DOC#ELVIS#SOS",
+    "ARK#PEEVE#IRA",
+    "DTS#ISLE##NEW"
+  ];
+
+  var CIRCLES = [
+    "O............",
+    "O............",
+    "O...OOOOO....",
+    "O............",
+    "O............",
+    "O............",
+    ".............",
+    ".............",
+    ".OOOOOOO.OOOO",
+    ".............",
+    ".............",
+    ".............",
+    "............."
+  ];
+
+  var CLUES = {
+    across: {
+      1: "Possesses, as a secret",
+      4: "Tree's armor",
+      8: "Extinct giant bird of New Zealand",
+      11: "Specialized grp. trained to handle crises",
+      12: "The Hollywood Bowl, for one",
+      13: "Crunch muscles",
+      14: "Polished off a plate",
+      15: "Halloween bounty",
+      16: "Sound of disapproval",
+      17: "Gave a dog a treat, say",
+      19: "Pool tool",
+      20: "Groot, for example",
+      21: "Crew aboard the USS Enterprise",
+      23: "Many-headed beast",
+      25: "Currency of Sierra Leone",
+      26: "Picnic crasher",
+      28: "Mythical bird of prey",
+      29: "High regard",
+      32: "Tender or irritated spots",
+      36: "Carrot-nosed creation",
+      38: "A holiday treat, with 15-Across",
+      39: "Sedan or coupe",
+      40: "Get in the reps",
+      42: "\"What's up, ___?\"",
+      43: "\"Blue Christmas\" singer",
+      44: "International distress call",
+      45: "Noah's biblical boat",
+      46: "Annoyance",
+      47: "Personalized investment fund",
+      48: "Surround-sound system and Dolby rival",
+      49: "Emerald ___, Ireland nickname",
+      50: "Fresh out of the box"
+    },
+    down: {
+      1: "Cozy fireplace",
+      2: "Major blood vessel",
+      3: "Simmered",
+      4: "Necklace adornments",
+      5: "Heat and cool metal",
+      6: "More flushed in the face",
+      7: "Essential",
+      8: "Grow older",
+      9: "Dwell on something",
+      10: "Inquire",
+      12: "Old audio recorder",
+      18: "Device to poke holes in soil",
+      19: "Make a potion, say",
+      22: "British toilets, informally",
+      24: "Fresh start",
+      27: "You might rub them if you're frustrated",
+      29: "Guard on the move",
+      30: "Munchies",
+      31: "\"Infinity War\" company",
+      33: "Dried grape",
+      34: "Eminem's fifth studio album",
+      35: "Two-person playground activity",
+      37: "Not knowledgeable",
+      41: "STEM major",
+      42: "Darth Vader, to Luke Skywalker",
+      43: "Lifesaving allergy shot, briefly"
+    }
+  };
+  /* ===================================================================== */
+
+  /* ---------- 1. Parse the grid, number it like a printed crossword ---------- */
+  var ROWS = GRID.length, COLS = Math.max.apply(null, GRID.map(function (r) { return r.length; }));
+  var cells = {}, words = [], r, c;
+  function key(r, c) { return r + ',' + c; }
+  function solutionAt(r, c) { var ch = (GRID[r] || '')[c]; return (!ch || ch === '#' || ch === '.') ? null : ch.toUpperCase(); }
+  for (r = 0; r < ROWS; r++) for (c = 0; c < COLS; c++) {
+    var s = solutionAt(r, c); if (s === null) continue;
+    cells[key(r, c)] = { r: r, c: c, answer: s, user: '', number: 0, wrong: false,
+                         circle: !!(CIRCLES[r] && /[oO]/.test(CIRCLES[r][c] || '')) };
+  }
+  var n = 0;
+  for (r = 0; r < ROWS; r++) for (c = 0; c < COLS; c++) {
+    var cell = cells[key(r, c)]; if (!cell) continue;
+    var startsA = !cells[key(r, c - 1)] && cells[key(r, c + 1)];
+    var startsD = !cells[key(r - 1, c)] && cells[key(r + 1, c)];
+    if (!startsA && !startsD) continue;
+    cell.number = ++n;
+    if (startsA) addWord('across', r, c);
+    if (startsD) addWord('down', r, c);
+  }
+  function addWord(dir, r0, c0) {
+    var w = { dir: dir, number: n, cells: [], answer: '' }, rr = r0, cc = c0;
+    while (cells[key(rr, cc)]) {
+      var x = cells[key(rr, cc)]; w.cells.push(x); w.answer += x.answer; x[dir] = w;
+      if (dir === 'across') cc++; else rr++;
+    }
+    var clueText = CLUES[dir] && CLUES[dir][n];
+    if (clueText === undefined) console.warn('Crossword: no clue for ' + n + '-' + dir + ' (' + w.answer + ')');
+    w.clue = clueText || '(missing clue)';
+    words.push(w);
+  }
+  // Warn about clues whose numbers don't exist in the grid (common typo)
+  ['across', 'down'].forEach(function (d) {
+    Object.keys(CLUES[d] || {}).forEach(function (num) {
+      if (!words.some(function (w) { return w.dir === d && w.number === +num; })) console.warn('Crossword: clue ' + num + '-' + d + ' has no matching entry in the grid');
+    });
+  });
+  var ACROSS = words.filter(function (w) { return w.dir === 'across'; });
+  var DOWN   = words.filter(function (w) { return w.dir === 'down'; });
+
+  /* ---------- 2. DOM refs & state ---------- */
+  var root = document.getElementById('bp-xword');
+  var canvas = document.getElementById('bp-canvas'), ctx = canvas.getContext('2d');
+  var ghost = document.getElementById('bp-ghost');
+  var activeEl = document.getElementById('bp-active'), msgEl = document.getElementById('bp-msg'), timerEl = document.getElementById('bp-timer');
+  document.getElementById('bp-name').textContent = TITLE;
+  var sel = null, dir = 'across', solved = false, seconds = 0, timerOn = false, timerHandle = null, SIZE = 0;
+
+  /* ---------- 3. Persistence (best effort) ---------- */
+  function save() {
+    try {
+      var s = {}; for (var k in cells) if (cells[k].user) s[k] = cells[k].user;
+      localStorage.setItem('bp-xword-' + PUZZLE_ID, JSON.stringify({ cells: s, seconds: seconds, solved: solved }));
+    } catch (e) {}
+  }
+  function load() {
+    try {
+      var d = JSON.parse(localStorage.getItem('bp-xword-' + PUZZLE_ID) || 'null'); if (!d) return;
+      for (var k in d.cells) if (cells[k]) cells[k].user = d.cells[k];
+      seconds = d.seconds || 0; solved = !!d.solved;
+    } catch (e) {}
+  }
+
+  /* ---------- 4. Timer ---------- */
+  function fmt(s) { var m = Math.floor(s / 60), x = s % 60; return m + ':' + (x < 10 ? '0' : '') + x; }
+  function startTimer() {
+    if (timerOn || solved) return; timerOn = true;
+    timerHandle = setInterval(function () { seconds++; timerEl.textContent = fmt(seconds); if (seconds % 5 === 0) save(); }, 1000);
+  }
+  function stopTimer() { timerOn = false; clearInterval(timerHandle); }
+
+  /* ---------- 5. Drawing (print-style: black squares, thin black lines) ---------- */
+  function resize() {
+    var w = root.querySelector('.bp-board').clientWidth || 320;
+    SIZE = Math.min(42, Math.floor((w - 2) / COLS));
+    var cssW = SIZE * COLS + 2, cssH = SIZE * ROWS + 2, dpr = window.devicePixelRatio || 1;
+    canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px';
+    canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 1, 1);
+    draw();
+  }
+  function currentWord() { return sel ? (sel[dir] || sel[dir === 'across' ? 'down' : 'across']) : null; }
+  function draw() {
+    var word = currentWord();
+    ctx.clearRect(-1, -1, SIZE * COLS + 2, SIZE * ROWS + 2);
+    ctx.fillStyle = '#111'; ctx.fillRect(-1, -1, SIZE * COLS + 2, SIZE * ROWS + 2);   // black squares + outer border
+    for (var r = 0; r < ROWS; r++) for (var c = 0; c < COLS; c++) {
+      var cell = cells[key(r, c)], x = c * SIZE, y = r * SIZE;
+      if (!cell) continue;
+      var inWord = word && word.cells.indexOf(cell) >= 0;
+      ctx.fillStyle = cell === sel ? '#f6c343' : inWord ? '#dbe6fa' : '#ffffff';
+      ctx.fillRect(x + .5, y + .5, SIZE - 1, SIZE - 1);
+      if (cell.circle) {
+        ctx.strokeStyle = '#555'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(x + SIZE / 2, y + SIZE / 2, SIZE / 2 - 1.5, 0, Math.PI * 2); ctx.stroke();
+      }
+      if (cell.number) {
+        ctx.fillStyle = '#111'; ctx.font = Math.max(8, SIZE * .27) + 'px Arial, sans-serif';
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(cell.number, x + 2, y + 1.5);
+      }
+      if (cell.user) {
+        ctx.fillStyle = cell.wrong ? '#c62828' : '#111';
+        ctx.font = 'bold ' + Math.max(10, SIZE * .6) + 'px Arial, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(cell.user, x + SIZE / 2, y + SIZE / 2 + SIZE * .1);
+        if (cell.wrong) { ctx.strokeStyle = '#c62828'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + 4, y + SIZE - 4); ctx.lineTo(x + SIZE - 4, y + 4); ctx.stroke(); }
+      }
+    }
+    if (word) {
+      var f = word.cells[0], last = word.cells[word.cells.length - 1];
+      ctx.strokeStyle = '#1b4fa8'; ctx.lineWidth = 2.5;
+      ctx.strokeRect(f.c * SIZE + 1.5, f.r * SIZE + 1.5, (last.c - f.c + 1) * SIZE - 3, (last.r - f.r + 1) * SIZE - 3);
+    }
+    updateClues();
+  }
+  function updateClues() {
+    var word = currentWord();
+    activeEl.innerHTML = (word ? '<b>' + word.number + (word.dir === 'across' ? 'A' : 'D') + '</b>' + esc(word.clue)
+                               : 'Tap a square to start. Tap again to switch between Across and Down.')
+                       + (NOTE ? '<div style="font-size:.8em;color:#555;margin-top:4px">' + esc(NOTE) + '</div>' : '');
+    [].forEach.call(root.querySelectorAll('.bp-clues li'), function (li) {
+      var p = li._word;
+      li.classList.toggle('bp-on', p === word);
+      li.classList.toggle('bp-done', p.cells.every(function (x) { return x.user === x.answer; }));
+    });
+    if (word && word._li && word._li.parentNode.scrollHeight > word._li.parentNode.clientHeight) word._li.scrollIntoView({ block: 'nearest' });
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
+
+  /* ---------- 6. Clue lists ---------- */
+  function buildClues(list, el) {
+    list.forEach(function (p) {
+      var li = document.createElement('li'); li._word = p; p._li = li;
+      li.innerHTML = '<span>' + p.number + '</span><span>' + esc(p.clue) + '</span>';
+      li.addEventListener('click', function () { selectWord(p); });
+      el.appendChild(li);
+    });
+  }
+  buildClues(ACROSS, document.getElementById('bp-across'));
+  buildClues(DOWN, document.getElementById('bp-down'));
+
+  /* ---------- 7. Selection & input ---------- */
+  function selectWord(p) {
+    dir = p.dir;
+    sel = p.cells.filter(function (x) { return !x.user; })[0] || p.cells[0];
+    focusGhost(); draw();
+  }
+  function selectCell(cell, toggle) {
+    if (!cell) return;
+    if (cell === sel && toggle) dir = dir === 'across' ? 'down' : 'across';
+    sel = cell;
+    if (!sel[dir]) dir = dir === 'across' ? 'down' : 'across';
+    focusGhost(); draw();
+  }
+  function focusGhost() {
+    if (!sel) return;
+    ghost.style.left = (sel.c * SIZE) + 'px'; ghost.style.top = (sel.r * SIZE) + 'px';
+    ghost.value = ' ';
+    try { ghost.focus({ preventScroll: true }); } catch (e) { ghost.focus(); }
+    try { ghost.setSelectionRange(1, 1); } catch (e) {}
+    startTimer();
+  }
+  function step(delta) {
+    var word = currentWord(); if (!word) return false;
+    var i = word.cells.indexOf(sel) + delta;
+    if (i < 0 || i >= word.cells.length) return false;
+    sel = word.cells[i]; return true;
+  }
+  function typeLetter(ch) {
+    if (!sel || solved) return;
+    sel.user = ch; sel.wrong = false;
+    var word = currentWord(), i = word.cells.indexOf(sel), j;
+    for (j = i + 1; j < word.cells.length; j++) if (!word.cells[j].user) { sel = word.cells[j]; break; }
+    if (j >= word.cells.length && i + 1 < word.cells.length) sel = word.cells[i + 1];
+    afterChange();
+  }
+  function backspace() {
+    if (!sel || solved) return;
+    if (sel.user) { sel.user = ''; sel.wrong = false; } else { step(-1); sel.user = ''; sel.wrong = false; }
+    afterChange();
+  }
+  function move(dr, dc) {
+    if (!sel) return;
+    var wantDir = dr ? 'down' : 'across';
+    if (dir !== wantDir && sel[wantDir]) { dir = wantDir; draw(); return; }
+    var r = sel.r + dr, c = sel.c + dc;
+    while (r >= 0 && c >= 0 && r < ROWS && c < COLS) { if (cells[key(r, c)]) { sel = cells[key(r, c)]; break; } r += dr; c += dc; }
+    if (!sel[dir]) dir = dir === 'across' ? 'down' : 'across';
+    focusGhost(); draw();
+  }
+  function nextWord() {
+    var list = dir === 'across' ? ACROSS : DOWN, w = currentWord(), i = list.indexOf(w);
+    if (i + 1 < list.length) selectWord(list[i + 1]);
+    else selectWord((dir === 'across' ? DOWN : ACROSS)[0]);
+  }
+  function afterChange() { focusGhost(); draw(); save(); checkSolved(); }
+
+  canvas.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    var rect = canvas.getBoundingClientRect();
+    var c = Math.floor((e.clientX - rect.left - 1) / SIZE), r = Math.floor((e.clientY - rect.top - 1) / SIZE);
+    selectCell(cells[key(r, c)], true);
+  });
+  root.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || !sel) return;
+    if (/^[a-zA-Z]$/.test(e.key)) { typeLetter(e.key.toUpperCase()); e.preventDefault(); }
+    else if (e.key === 'Backspace') { backspace(); e.preventDefault(); }
+    else if (e.key === 'Delete') { sel.user = ''; sel.wrong = false; afterChange(); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft') { move(0, -1); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { move(0, 1); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { move(-1, 0); e.preventDefault(); }
+    else if (e.key === 'ArrowDown') { move(1, 0); e.preventDefault(); }
+    else if (e.key === ' ' || e.key === 'Tab') { selectCell(sel, true); e.preventDefault(); }
+    else if (e.key === 'Enter') { nextWord(); e.preventDefault(); }
+  });
+  // Mobile keyboards often fire only 'input'; the hidden box holds one sentinel space so a backspace shows up as it going empty.
+  ghost.addEventListener('input', function () {
+    var v = ghost.value; ghost.value = ' ';
+    if (v === '') { backspace(); return; }
+    var m = v.match(/[a-zA-Z]/g);
+    if (m) typeLetter(m[m.length - 1].toUpperCase());
+  });
+
+  /* ---------- 8. Tools ---------- */
+  function checkSolved() {
+    for (var k in cells) if (cells[k].user !== cells[k].answer) return false;
+    if (!solved) { solved = true; stopTimer(); save(); showMsg('Solved in ' + fmt(seconds) + '! Go Dons! 🎉'); }
+    return true;
+  }
+  function showMsg(t) { msgEl.textContent = t; msgEl.classList.add('bp-show'); }
+  function hideMsg() { msgEl.classList.remove('bp-show'); }
+  root.querySelector('.bp-tools').addEventListener('click', function (e) {
+    var act = e.target.getAttribute('data-act'); if (!act) return;
+    var k, word = currentWord();
+    if (act === 'check') {
+      var wrong = 0, blank = 0;
+      for (k in cells) { var x = cells[k]; x.wrong = !!x.user && x.user !== x.answer; if (x.wrong) wrong++; if (!x.user) blank++; }
+      if (!wrong && !blank) checkSolved();
+      else showMsg(wrong ? wrong + ' incorrect letter' + (wrong > 1 ? 's' : '') + ' marked in red.' : 'No mistakes so far — ' + blank + ' square' + (blank > 1 ? 's' : '') + ' to go.');
+      draw();
+    } else if (act === 'letter' && sel) { sel.user = sel.answer; sel.wrong = false; afterChange(); }
+    else if (act === 'word' && word) { word.cells.forEach(function (x) { x.user = x.answer; x.wrong = false; }); afterChange(); }
+    else if (act === 'all') { for (k in cells) { cells[k].user = cells[k].answer; cells[k].wrong = false; } stopTimer(); solved = true; save(); draw(); showMsg('Answers revealed.'); }
+    else if (act === 'clear') { if (!confirm('Clear the whole puzzle?')) return; for (k in cells) { cells[k].user = ''; cells[k].wrong = false; } solved = false; seconds = 0; timerEl.textContent = '0:00'; stopTimer(); hideMsg(); save(); draw(); }
+    if (sel) focusGhost();
+  });
+
+  /* ---------- 9. Go ---------- */
+  load();
+  timerEl.textContent = fmt(seconds);
+  if (solved) showMsg('Already solved in ' + fmt(seconds) + '. Press Clear to play again.');
+  resize();
+  window.addEventListener('resize', resize);
+  if (ACROSS.length) { sel = ACROSS[0].cells[0]; dir = 'across'; draw(); }
+})();
+</script>
+</div>
